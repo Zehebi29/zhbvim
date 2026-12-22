@@ -12,14 +12,14 @@
 
 | 方向 | 目录 | 核心问题 | 差异化 |
 |---|---|---|---|
-| **[可视化操作界面](./agent/)** | `agent/` | agent 操作不可见、人被动 | 人在环中，实时协作 |
+| **[CLI Agent 监控插件](./agent/)** | `agent/` | CLI agent 改文件不可见 | 编辑器内查看 agent 变更 |
 | **[验证工具](./verify/)** | `verify/` | 验证滞后、技术债不可见 | 编辑器内实时反馈 |
 | **[RSI 工具](./context/)** | `context/` | 重复操作不可见、自动化机会被忽视 | 个性化编辑优化 |
 | **[模态动作空间](./modal/)** | `modal/` | 动作不可解释、不可组合 | 结构化动作语言 |
 
-### 方向1：Vim/Neovim 作为 agent 的可视化操作界面
+### 方向1：CLI Agent 监控插件
 
-把 Neovim 变成"人和 agent 的共享工作区"。agent 的每一步操作在编辑器里实时可见，人随时可以接管。重点不是"agent 控制编辑器"（nvim-mcp 已实现），而是优化人在环中的体验。
+为 CLI agent（aider、claude code、codex 等）提供编辑器内的可视化监控。通过 `:AgentStatus` 命令查看 agent 修改了哪些文件、每个文件的变更统计，支持跳转到 diff 视图。
 
 → [详细文档](./agent/README.md)
 
