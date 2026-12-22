@@ -2,7 +2,7 @@
 
 ## 当前背景
 
-CLI agent（aider、claude code、codex CLI 等）已成为主流编程工具之一。相比 IDE 内嵌 agent（Copilot、Cursor），CLI agent 的优势是轻量、环境无关、可嵌入自动化流程。
+CLI agent（aider、claude code、codex CLI、pi、hermes 等）已成为主流编程工具之一。相比 IDE 内嵌 agent（Copilot、Cursor），CLI agent 的优势是轻量、环境无关、可嵌入自动化流程。
 
 ## 问题
 
@@ -35,33 +35,82 @@ CLI agent（aider、claude code、codex CLI 等）已成为主流编程工具之
 用户在 vim 里输入 `:AgentStatus`，显示 agent 的变更快照：
 
 ```
-Agent 状态: 运行中 (已修改 3 个文件)
-─────────────────────────────
- M src/main.py        +12 -3
- M src/utils.py       +5  -0
- A src/new_feature.py (新文件)
-─────────────────────────────
-按 Enter 查看 diff | 按 q 关闭
+Agent: 运行中 (codex)
+────────────────────────────────────────────────
+文件变更 (按 Enter 查看 diff):
+
+  M README.md                          +12 -3
+  A test_agent.txt                     (新文件)
+
+────────────────────────────────────────────────
+q/Esc: 关闭 | Enter: 查看 diff
 ```
 
-### 检测 agent 状态
+### 实现原理
 
-三种方案（按实现难度排序）：
-1. **检测进程**：扫描 aider/claude/codex 进程是否存在（MVP）
-2. **检测文件变化**：监控项目目录的 mtime
-3. **agent 主动上报**：agent 写状态文件（如 `.agent_status.json`）
+1. **检测 agent 进程**：用 `pgrep` 扫描 aider/claude/codex/opencode/pi/hermes 进程
+2. **获取文件变更**：
+   - `git diff --numstat` → 已修改文件 + 增删行数
+   - `git ls-files --others` → 未跟踪的新文件
+3. **显示界面**：Neovim 浮动窗口，文件列表可交互
+4. **跳转查看**：按 Enter 打开文件 + 在 split 中显示 git diff
 
-MVP 用方案 1，最简单。
+## 使用方法
 
-### 技术实现
+### 安装
 
-- Neovim 插件（Lua）
-- 检测 agent 进程（`ps` 命令或 `/proc`）
-- 用 `git diff --stat` 获取变更统计
-- 在 floating window 或 split 中显示
+```bash
+# 复制插件到 Neovim 配置目录
+cp -r ~/zhbvim/agent/* ~/.config/nvim/
+```
+
+### 使用
+
+1. 进入任意 git 仓库：
+   ```bash
+   cd your-project
+   ```
+
+2. 启动 Neovim：
+   ```bash
+   nvim
+   ```
+
+3. 运行命令：
+   ```vim
+   :AgentStatus
+   ```
+
+4. 交互操作：
+   - `j/k`：上下移动光标选择文件
+   - `Enter`：打开文件并查看 diff
+   - `q` 或 `Esc`：关闭面板
+
+### 示例场景
+
+**场景 1：agent 在后台修改文件**
+
+```bash
+# 终端 1：启动 agent
+aider
+
+# 终端 2：打开 Neovim
+nvim
+
+# 在 Neovim 里查看 agent 改了什么
+:AgentStatus
+```
+
+**场景 2：查看某个文件的 diff**
+
+```vim
+:AgentStatus
+" 用 j/k 选择文件
+" 按 Enter 查看 diff
+```
 
 ## 潜在期望
 
-- **短期**：实现 `:AgentStatus` 快照命令，显示 agent 进程状态 + git diff 统计
+- **短期**：实现 `:AgentStatus` 快照命令，显示 agent 进程状态 + git diff 统计 ✅
 - **中期**：在 NERDTree 里标记被修改的文件
 - **长期**：支持多种 CLI agent 的统一监控接口
