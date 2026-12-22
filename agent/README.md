@@ -19,17 +19,23 @@ cp -r ~/zhbvim/agent/plugin ~/.config/nvim/
 # 复制 pi-wrapper 到可执行路径
 cp ~/zhbvim/agent/bin/pi-wrapper ~/bin/
 chmod +x ~/bin/pi-wrapper
+
+# 在 ~/.zshrc 里添加 alias（让 pi 命令透明调用 pi-wrapper）
+echo "alias pi='~/bin/pi-wrapper'" >> ~/.zshrc
+source ~/.zshrc
 ```
 
 ## 使用方法
 
-### 1. 用 pi-wrapper 启动 pi-agent
+### 1. 正常使用 pi 命令
 
 ```bash
 cd your-project
 
-# 用 pi-wrapper 启动 pi-agent
-pi-wrapper
+# 正常使用 pi，alias 会自动调用 pi-wrapper
+pi
+pi -r
+pi --model xxx
 ```
 
 pi-agent 执行完毕后，会在项目根目录生成 `.pi_changes.json`。
