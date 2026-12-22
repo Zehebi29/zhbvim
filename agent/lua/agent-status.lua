@@ -22,6 +22,39 @@ function M.detect_agents()
   return running
 end
 
+-- 读取 .agent_changes.json
+function M.read_agent_changes()
+  local changes_file = ".agent_changes.json"
+  local file = io.open(changes_file, "r")
+  if not file then
+    return nil
+  end
+  
+  local content = file:read("*a")
+  file:close()
+  
+  -- 简单的 JSON 解析（只解析我们需要的字段）
+  local agent = content:match('"agent"%s*:%s*"([^"]+)"')
+  local start_time = content:match('"start_time"%s*:%s*"([^"]+)"')
+  local end_time = content:match('"end_time"%s*:%s*"([^"]+)"')
+  
+  -- 解析文件列表
+  local files = {}
+  for file_path, action in content:gmatch('"path"%s*:%s*"([^"]+)".-"action"%s*:%s*"([^"]+)"') do
+    table.insert(files, {
+      path = file_path,
+      action = action
+    })
+  end
+  
+  return {
+    agent = agent,
+    start_time = start_time,
+    end_time = end_time,
+    files = files
+  }
+end
+
 -- 获取 git diff 详细统计（带 +/- 行数）
 function M.get_git_diff_numstat()
   local handle = io.popen("git diff --numstat 2>/dev/null")
@@ -37,7 +70,6 @@ function M.get_git_diff_numstat()
         path = filepath,
         added = tonumber(added),
         removed = tonumber(removed),
-        status = "M",
       })
     end
   end
@@ -58,11 +90,24 @@ function M.get_untracked_files()
         path = line,
         added = 0,
         removed = 0,
-        status = "A",
       })
     end
   end
   return files
+end
+
+-- 判断文件是否被 agent 修改
+function M.is_agent_file(filepath, agent_changes)
+  if not agent_changes or not agent_changes.files then
+    return false
+  end
+  
+  for _, f in ipairs(agent_changes.files) do
+    if f.path == filepath then
+      return true
+    end
+  end
+  return false
 end
 
 -- 打开文件的 diff 视图
@@ -102,7 +147,7 @@ function M.open_diff(filepath)
 end
 
 -- 创建可交互的浮动窗口
-function M.show_interactive(files, agents)
+function M.show_interactive(files, agents, agent_changes)
   -- 检查是否有 UI
   local ui = vim.api.nvim_list_uis()[1]
   if not ui then
@@ -110,8 +155,8 @@ function M.show_interactive(files, agents)
     return
   end
 
-  local width = 70
-  local height = math.min(#files + 6, 25)
+  local width = 80
+  local height = math.min(#files + 8, 30)
   local col = math.floor((ui.width - width) / 2)
   local row = math.floor((ui.height - height) / 2)
 
@@ -127,6 +172,15 @@ function M.show_interactive(files, agents)
     status_text = "Agent: 未检测到运行中的 agent"
   end
   table.insert(lines, status_text)
+  
+  -- 显示上次 agent 执行信息
+  if agent_changes and agent_changes.agent then
+    local last_run = string.format("上次执行: %s (%s)", 
+      agent_changes.agent, 
+      agent_changes.end_time or "unknown")
+    table.insert(lines, last_run)
+  end
+  
   table.insert(lines, string.rep("─", width - 2))
   table.insert(lines, "")
 
@@ -136,13 +190,25 @@ function M.show_interactive(files, agents)
     table.insert(lines, "")
 
     for i, f in ipairs(files) do
+      local icon
+      local source_text
+      
+      if M.is_agent_file(f.path, agent_changes) then
+        icon = "🤖"
+        source_text = "(AI)"
+      else
+        icon = "👤"
+        source_text = "(Human)"
+      end
+      
       local stat
-      if f.status == "A" then
+      if f.added == 0 and f.removed == 0 then
         stat = "(新文件)"
       else
         stat = string.format("+%d -%d", f.added, f.removed)
       end
-      local line = string.format("  %s %-40s %s", f.status, f.path, stat)
+      
+      local line = string.format("  %s %-40s %-10s %s", icon, f.path, source_text, stat)
       table.insert(lines, line)
       file_map[#lines] = f.path
     end
@@ -152,6 +218,7 @@ function M.show_interactive(files, agents)
 
   table.insert(lines, "")
   table.insert(lines, string.rep("─", width - 2))
+  table.insert(lines, "🤖 = AI 修改 | 👤 = 人工修改")
   table.insert(lines, "q/Esc: 关闭 | Enter: 查看 diff")
 
   -- 创建 buffer
@@ -200,7 +267,10 @@ function M.show_interactive(files, agents)
   })
 
   -- 移动光标到文件列表区域（跳过标题）
-  local first_file_line = 5
+  local first_file_line = 6
+  if agent_changes and agent_changes.agent then
+    first_file_line = 7
+  end
   if #files > 0 then
     vim.api.nvim_win_set_cursor(win, { first_file_line, 2 })
   end
@@ -218,6 +288,9 @@ function M.status()
   -- 检测 agent 进程
   local agents = M.detect_agents()
 
+  -- 读取 agent 变更记录
+  local agent_changes = M.read_agent_changes()
+
   -- 获取文件变更
   local changed_files = M.get_git_diff_numstat()
   local untracked = M.get_untracked_files()
@@ -232,7 +305,7 @@ function M.status()
   end
 
   -- 显示可交互窗口
-  M.show_interactive(all_files, agents)
+  M.show_interactive(all_files, agents, agent_changes)
 end
 
 return M
