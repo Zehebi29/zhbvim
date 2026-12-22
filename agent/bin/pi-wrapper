@@ -44,13 +44,23 @@ start_time = sys.argv[1]
 end_time = sys.argv[2]
 exit_code = int(sys.argv[3])
 
-# 获取 git diff --numstat
-result = subprocess.run(['git', 'diff', '--numstat'], capture_output=True, text=True)
-numstat_lines = result.stdout.strip().split('\n') if result.stdout.strip() else []
+# 获取 git diff --numstat (用 -z 避免路径转义)
+result = subprocess.run(['git', 'diff', '--numstat', '-z'], capture_output=True, text=True)
+# -z 格式: added\tremoved\tpath\0added\tremoved\tpath\0...
+numstat_output = result.stdout
+numstat_lines = []
+if numstat_output:
+    parts = numstat_output.split('\0')
+    for part in parts:
+        if part.strip():
+            numstat_lines.append(part)
 
-# 获取未跟踪文件
-result = subprocess.run(['git', 'ls-files', '--others', '--exclude-standard'], capture_output=True, text=True)
-others_lines = result.stdout.strip().split('\n') if result.stdout.strip() else []
+# 获取未跟踪文件 (用 -z 避免路径转义)
+result = subprocess.run(['git', 'ls-files', '--others', '--exclude-standard', '-z'], capture_output=True, text=True)
+others_output = result.stdout
+others_lines = []
+if others_output:
+    others_lines = [p for p in others_output.split('\0') if p.strip()]
 
 changes = []
 
