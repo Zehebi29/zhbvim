@@ -41,34 +41,4 @@
 
 → [详细文档](./modal/README.md)
 
----
 
-## 历史版本（v1.0.0）
-
-原始的 vim 配置优化，面向 Linux 服务器基础编辑场景：
-
-- 外观、快速代码对齐
-- 共享剪贴板、tab 缩进、快速分屏
-- 文件树、调试模式支持
-
-### 快速配置
-
-#### Linux / macOS
-
-```bash
-cd ~
-mkdir -p .vim && cd .vim
-git clone https://github.com/Zehebi29/zhbvim.git
-mv zhbvim/vimrc .
-cp -rf zhbvim/autoload ~/.vim/
-vim ./vimrc
-:PlugInstall
-```
-
-#### Windows
-
-```
-cd ~/vimfiles
-git clone https://github.com/Zehebi29/zhbvim.git
-move zhbvim/win_vimrc .
-```
