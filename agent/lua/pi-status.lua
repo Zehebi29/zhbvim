@@ -113,17 +113,6 @@ end
 function M.show_status()
   local pi_running = M.detect_pi()
   local pi_changes = M.read_pi_changes()
-  local diff_files = M.get_git_diff_numstat()
-  local untracked = M.get_untracked_files()
-  
-  -- 合并所有变更文件
-  local all_files = {}
-  for _, f in ipairs(diff_files) do
-    table.insert(all_files, f)
-  end
-  for _, f in ipairs(untracked) do
-    table.insert(all_files, f)
-  end
   
   -- 构建显示内容
   local lines = {}
@@ -148,13 +137,12 @@ function M.show_status()
   table.insert(lines, "文件变更:")
   table.insert(lines, "")
   
-  if #all_files == 0 then
-    table.insert(lines, "  无变更")
+  if not pi_changes or not pi_changes.files or #pi_changes.files == 0 then
+    table.insert(lines, "  无变更记录")
   else
-    for _, f in ipairs(all_files) do
-      local is_pi = M.is_pi_file(f.path, pi_changes)
-      local icon = is_pi and "🤖" or "👤"
-      local source = is_pi and "AI" or "Human"
+    for _, f in ipairs(pi_changes.files) do
+      local icon = "🤖"
+      local source = "AI"
       
       local stat = ""
       if f.added and f.removed then
@@ -168,8 +156,8 @@ function M.show_status()
   
   table.insert(lines, "")
   table.insert(lines, "──────────────────────────────────────────────────")
-  table.insert(lines, "🤖 = AI (pi-agent)  |  👤 = Human")
-  table.insert(lines, "Enter: 查看 diff | b: 返回状态面板 | q: 关闭")
+  table.insert(lines, "🤖 = AI (pi-agent)")
+  table.insert(lines, "Enter: 查看文件 | q: 关闭")
   
   -- 创建浮动窗口
   local buf = vim.api.nvim_create_buf(false, true)
