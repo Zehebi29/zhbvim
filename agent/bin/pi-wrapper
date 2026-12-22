@@ -23,8 +23,8 @@ START_TIME=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 echo "[pi-wrapper] 启动 pi-agent..."
 echo "[pi-wrapper] 参数: $@"
 
-# 运行 pi-agent
-pi "$@"
+# 运行 pi-agent（用 command 绕过 alias，避免递归）
+command pi "$@"
 EXIT_CODE=$?
 
 # 记录结束时间
