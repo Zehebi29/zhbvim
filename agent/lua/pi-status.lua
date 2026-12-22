@@ -165,7 +165,7 @@ function M.show_status()
   table.insert(lines, "")
   table.insert(lines, "──────────────────────────────────────────────────")
   table.insert(lines, "🤖 = AI (pi-agent)  |  👤 = Human")
-  table.insert(lines, "按 Enter 查看 diff | 按 q 关闭")
+  table.insert(lines, "Enter: 查看 diff | b: 返回状态面板 | q: 关闭")
   
   -- 创建浮动窗口
   local buf = vim.api.nvim_create_buf(false, true)
@@ -201,6 +201,9 @@ function M.show_status()
         vim.cmd('close')
         vim.cmd('vsplit ' .. filepath)
         vim.cmd('Gdiffsplit')
+        
+        -- 在 diff 窗口添加返回快捷键
+        vim.api.nvim_buf_set_keymap(0, 'n', 'b', ':AgentStatus<CR>', { noremap = true, silent = true })
       end
     end
   })
