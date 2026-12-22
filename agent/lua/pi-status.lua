@@ -49,17 +49,16 @@ end
 
 -- 获取 git diff 统计
 function M.get_git_diff_numstat()
-  -- 用 -z 避免路径转义
-  local handle = io.popen("git diff --numstat -z 2>/dev/null")
+  -- 使用 core.quotepath=false 避免中文路径被转义
+  local handle = io.popen("git -c core.quotepath=false diff --numstat 2>/dev/null")
   if not handle then return {} end
   
   local result = handle:read("*a")
   handle:close()
   
   local files = {}
-  -- -z 格式: added\tremoved\tpath\0added\tremoved\tpath\0...
-  for part in result:gmatch("[^\0]+") do
-    local added, removed, filepath = part:match("(%d+)%s+(%d+)%s+(.+)")
+  for line in result:gmatch("[^\n]+") do
+    local added, removed, filepath = line:match("(%d+)%s+(%d+)%s+(.+)")
     if added and removed and filepath then
       table.insert(files, {
         path = filepath,
@@ -74,15 +73,15 @@ end
 
 -- 获取未跟踪文件
 function M.get_untracked_files()
-  -- 用 -z 避免路径转义
-  local handle = io.popen("git ls-files --others --exclude-standard -z 2>/dev/null")
+  -- 使用 core.quotepath=false 避免中文路径被转义
+  local handle = io.popen("git -c core.quotepath=false ls-files --others --exclude-standard 2>/dev/null")
   if not handle then return {} end
   
   local result = handle:read("*a")
   handle:close()
   
   local files = {}
-  for filepath in result:gmatch("[^\0]+") do
+  for filepath in result:gmatch("[^\n]+") do
     if filepath:match("%S") then
       table.insert(files, {
         path = filepath,
