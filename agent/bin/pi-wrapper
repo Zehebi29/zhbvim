@@ -34,19 +34,28 @@ echo ""
 echo "[pi-wrapper] pi-agent 执行完毕 (exit code: $EXIT_CODE)"
 echo "[pi-wrapper] 记录文件变更..."
 
-# 获取当前变更
-AFTER_NUMSTAT=$(git diff --numstat 2>/dev/null | sort)
-AFTER_OTHERS=$(git ls-files --others --exclude-standard 2>/dev/null | sort)
-
-# 构建 JSON
-python3 << EOF
+# 获取当前变更并生成 JSON
+python3 - "$START_TIME" "$END_TIME" "$EXIT_CODE" << 'PYEOF'
 import json
-from datetime import datetime
+import subprocess
+import sys
+
+start_time = sys.argv[1]
+end_time = sys.argv[2]
+exit_code = int(sys.argv[3])
+
+# 获取 git diff --numstat
+result = subprocess.run(['git', 'diff', '--numstat'], capture_output=True, text=True)
+numstat_lines = result.stdout.strip().split('\n') if result.stdout.strip() else []
+
+# 获取未跟踪文件
+result = subprocess.run(['git', 'ls-files', '--others', '--exclude-standard'], capture_output=True, text=True)
+others_lines = result.stdout.strip().split('\n') if result.stdout.strip() else []
+
+changes = []
 
 # 解析 git diff --numstat
-changes = []
-numstat = """$AFTER_NUMSTAT"""
-for line in numstat.strip().split('\n'):
+for line in numstat_lines:
     if not line.strip():
         continue
     parts = line.split('\t')
@@ -60,8 +69,7 @@ for line in numstat.strip().split('\n'):
         })
 
 # 解析未跟踪文件
-others = """$AFTER_OTHERS"""
-for line in others.strip().split('\n'):
+for line in others_lines:
     if not line.strip():
         continue
     changes.append({
@@ -74,17 +82,17 @@ for line in others.strip().split('\n'):
 # 写入 JSON
 data = {
     "agent": "pi",
-    "start_time": "$START_TIME",
-    "end_time": "$END_TIME",
-    "exit_code": $EXIT_CODE,
+    "start_time": start_time,
+    "end_time": end_time,
+    "exit_code": exit_code,
     "files": changes
 }
 
 with open(".pi_changes.json", "w") as f:
-    json.dump(data, f, indent=2)
+    json.dump(data, f, indent=2, ensure_ascii=False)
 
 print(f"[pi-wrapper] 已记录 {len(changes)} 个文件的变更到 .pi_changes.json")
-EOF
+PYEOF
 
 echo "[pi-wrapper] 完成"
 exit $EXIT_CODE
