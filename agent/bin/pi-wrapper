@@ -1,0 +1,90 @@
+#!/bin/bash
+# pi-wrapper: pi-agent 专用包装器
+# 记录 pi-agent 执行前后的文件变更，写入 .pi_changes.json
+#
+# 用法: pi-wrapper [pi参数...]
+# 示例: pi-wrapper
+#       pi-wrapper -c
+#       pi-wrapper --model deepseek
+
+# 检查是否在 git 仓库
+if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    echo "错误: 当前目录不是 git 仓库"
+    exit 1
+fi
+
+# 记录执行前的 git state
+BEFORE_HASH=$(git diff --numstat 2>/dev/null | sort | md5sum | cut -d' ' -f1)
+BEFORE_FILES=$(git ls-files --others --exclude-standard 2>/dev/null | sort | md5sum | cut -d' ' -f1)
+
+# 记录开始时间
+START_TIME=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+
+echo "[pi-wrapper] 启动 pi-agent..."
+echo "[pi-wrapper] 参数: $@"
+
+# 运行 pi-agent
+pi "$@"
+EXIT_CODE=$?
+
+# 记录结束时间
+END_TIME=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+
+echo ""
+echo "[pi-wrapper] pi-agent 执行完毕 (exit code: $EXIT_CODE)"
+echo "[pi-wrapper] 记录文件变更..."
+
+# 获取当前变更
+AFTER_NUMSTAT=$(git diff --numstat 2>/dev/null | sort)
+AFTER_OTHERS=$(git ls-files --others --exclude-standard 2>/dev/null | sort)
+
+# 构建 JSON
+python3 << EOF
+import json
+from datetime import datetime
+
+# 解析 git diff --numstat
+changes = []
+numstat = """$AFTER_NUMSTAT"""
+for line in numstat.strip().split('\n'):
+    if not line.strip():
+        continue
+    parts = line.split('\t')
+    if len(parts) == 3:
+        added, removed, filepath = parts
+        changes.append({
+            "path": filepath,
+            "action": "modify",
+            "added": int(added) if added != '-' else 0,
+            "removed": int(removed) if removed != '-' else 0
+        })
+
+# 解析未跟踪文件
+others = """$AFTER_OTHERS"""
+for line in others.strip().split('\n'):
+    if not line.strip():
+        continue
+    changes.append({
+        "path": line.strip(),
+        "action": "create",
+        "added": 0,
+        "removed": 0
+    })
+
+# 写入 JSON
+data = {
+    "agent": "pi",
+    "start_time": "$START_TIME",
+    "end_time": "$END_TIME",
+    "exit_code": $EXIT_CODE,
+    "files": changes
+}
+
+with open(".pi_changes.json", "w") as f:
+    json.dump(data, f, indent=2)
+
+print(f"[pi-wrapper] 已记录 {len(changes)} 个文件的变更到 .pi_changes.json")
+EOF
+
+echo "[pi-wrapper] 完成"
+exit $EXIT_CODE
