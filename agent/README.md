@@ -1,104 +1,67 @@
-# 方向1：Vim/Neovim 作为 agent 的可视化操作界面
+# 方向1：CLI Agent 的 Vim 监控插件
 
 ## 当前背景
 
-AI 编程工具（Copilot、Cursor、Claude Code）已成为主流，但它们的工作模式是"agent 直接修改文件，人被动看 diff"。这种模式下，agent 的操作是黑盒，人只能事后审查结果，无法实时参与。
+CLI agent（aider、claude code、codex CLI 等）已成为主流编程工具之一。相比 IDE 内嵌 agent（Copilot、Cursor），CLI agent 的优势是轻量、环境无关、可嵌入自动化流程。
 
 ## 问题
 
-1. **agent 操作不可见**：人只能看到最终 diff，看不到 agent 的中间步骤
-2. **人被动**：要么接受，要么拒绝，无法中途接管或引导
-3. **上下文丢失**：agent 不知道人正在看哪里、在想什么，导致操作与人的预期脱节
+使用 CLI agent 时的痛点：
+1. agent 在后台改文件，你看不到过程
+2. 改完之后，需要切到终端看输出，或者 `git diff` 看结果
+3. 文件树不会自动刷新，不知道哪些文件被改了
+
+## 为什么不是"人在环中"
+
+最初设想是"agent 操作时人实时看到并随时接管"。经过讨论，这个方向不实用：
+- agent 改代码的速度人跟不上
+- 每一步都审核会打断 agent 的思路
+- Cursor 的 diff 审查已经做得很好，没必要重做
 
 ## 研究现状
 
-- **nvim-mcp**（2024-2025）：通过 Neovim 的 msgpack-RPC 让 agent 控制编辑器，支持读 buffer、写 buffer、执行命令
-- **现有工具局限**：重点是"agent 控制编辑器"，而非"人机协作"；人在环中的体验未被优化
+| 工具 | 做了什么 | 没做什么 |
+|------|----------|----------|
+| aider | 终端内显示 diff | 不在 vim 里 |
+| Cursor/Copilot | IDE 内嵌 diff 审查 | 不是 CLI agent |
+| nvim-mcp | agent 通过 RPC 控制编辑器 | 解决的是"agent 控制编辑器"，不是"监控 agent" |
 
-## nvim-mcp 的定位分析
-
-### CLI agent 为什么存在
-
-| 场景 | CLI agent 的优势 |
-|---|---|
-| SSH 到远程服务器 | 没有 GUI，只能用终端 |
-| 自动化脚本/CI | 可以嵌入 pipeline，不需要启动 IDE |
-| Vim/Emacs 用户 | 不想离开自己的编辑器环境 |
-| 快速原型 | 启动快，不需要等 IDE 加载 |
-| 工具链自由组合 | 可以配合 tmux、git、docker 等任意工具 |
-
-**CLI agent 的痛点：**
-- 操作是黑盒（只能看最终结果）
-- 无法实时介入（要么接受，要么拒绝）
-- 事后审查成本高（看 diff、看 log）
-
-### nvim-mcp 的本质
-
-**不是"替代 CLI agent"，而是"给 CLI agent 加一个可视化界面"。**
-
-用户可以在 CLI 里用 agent，同时享受编辑器的可视化体验。本质上是 **"CLI agent 的 GUI 层"**。
-
-这个需求成立：很多开发者喜欢 CLI 的轻量，但羡慕 IDE 的可视化。nvim-mcp 让他们可以"两全其美"：
-- 保持 CLI 的轻量和灵活性
-- 获得编辑器的可视化体验（实时看到 agent 操作、随时接管）
-
-### 方向1的核心问题
-
-**在 CLI agent 的基础上加一个可视化层，是否真的能提升人机协作体验？**
-
-需要验证的假设：
-1. 实时看到 agent 操作，是否比"被动看 diff"更好？
-2. 随时接管的能力，是否真的会被使用？
-3. 上下文感知（agent 知道人正在看哪里），是否真的有用？
-
-**验证优先于构建。** 先回答这些问题，再决定是否大规模投入。
+**空白**：没有一个工具让 CLI agent 的操作在 vim 里可见。
 
 ## 方案
 
-把 Neovim 变成"人和 agent 的共享工作区"：
+### 核心功能：`:AgentStatus` 命令
 
-1. **实时可视化**：agent 每一步操作（读 buffer、跳转、编辑）都在编辑器里高亮显示
-2. **随时接管**：人按 `Esc` 即可打断 agent，修改后 agent 基于新状态继续
-3. **上下文感知**：agent 能感知光标位置、当前 buffer，优先在人的"视野范围"内操作
-4. **操作审计**：所有 agent 操作记录在 undo history，人可 `u` 撤销、`Ctrl-r` 重做
+用户在 vim 里输入 `:AgentStatus`，显示 agent 的变更快照：
+
+```
+Agent 状态: 运行中 (已修改 3 个文件)
+─────────────────────────────
+ M src/main.py        +12 -3
+ M src/utils.py       +5  -0
+ A src/new_feature.py (新文件)
+─────────────────────────────
+按 Enter 查看 diff | 按 q 关闭
+```
+
+### 检测 agent 状态
+
+三种方案（按实现难度排序）：
+1. **检测进程**：扫描 aider/claude/codex 进程是否存在（MVP）
+2. **检测文件变化**：监控项目目录的 mtime
+3. **agent 主动上报**：agent 写状态文件（如 `.agent_status.json`）
+
+MVP 用方案 1，最简单。
+
+### 技术实现
+
+- Neovim 插件（Lua）
+- 检测 agent 进程（`ps` 命令或 `/proc`）
+- 用 `git diff --stat` 获取变更统计
+- 在 floating window 或 split 中显示
 
 ## 潜在期望
 
-- **短期**（3-6 月）：基于 nvim-mcp 做 demo，验证"人在环中"体验
-- **中期**（6-12 月）：优化上下文感知与接管体验
-- **长期**（1-2 年）：形成"人机协作编辑"范式，开源工具
-
----
-
-## 第一阶段计划（当前）
-
-**目标**：基于 nvim-mcp 实现一个最小 demo，验证"人在环中"的核心体验。
-
-### 具体任务
-
-1. **调研 nvim-mcp**
-   - 理解 nvim-mcp 的 RPC 通信机制
-   - 分析其提供的工具（get_state、send_command、read_full_buf 等）
-   - 找出可以扩展的点
-
-2. **设计 demo 形态**
-   - 场景：agent 在 Neovim 中编辑代码，人实时看到每一步操作
-   - 关键功能：
-     - agent 操作时，当前行/区域高亮显示
-     - 人按 `Esc` 可打断 agent，进入 normal mode
-     - agent 能感知光标位置，优先在人的视野范围内操作
-
-3. **实现 demo**
-   - 基于 nvim-mcp 的 Python 实现
-   - 添加可视化层（高亮、状态显示）
-   - 实现接管机制（打断、恢复）
-
-4. **验证体验**
-   - 找 2-3 个实际场景测试
-   - 收集反馈：是否真的比"被动看 diff"更好？
-
-### 预期产出
-
-- 一个可运行的 demo（Python + Neovim 插件）
-- 一份体验验证报告
-- 后续优化方向
+- **短期**：实现 `:AgentStatus` 快照命令，显示 agent 进程状态 + git diff 统计
+- **中期**：在 NERDTree 里标记被修改的文件
+- **长期**：支持多种 CLI agent 的统一监控接口
